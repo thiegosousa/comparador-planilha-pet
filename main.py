@@ -114,6 +114,25 @@ def format_currency(value):
         # Se der erro, retorna o valor original
         return str(value)
 
+def format_date(value):
+    """
+    Formata datas para o padrão DD/MM/YYYY (27/10/1983)
+    """
+    if pd.isna(value) or value == '' or value is None:
+        return ''
+    
+    try:
+        # Tenta converter para datetime
+        date_obj = pd.to_datetime(value, errors='coerce', dayfirst=True)
+        if pd.isna(date_obj):
+            return str(value)
+        
+        # Formata no padrão DD/MM/YYYY
+        return date_obj.strftime('%d/%m/%Y')
+    except Exception as e:
+        # Se der erro, retorna o valor original
+        return str(value)
+
 # ---------- Página de Login ----------
 def login_page():
     """Página de autenticação do usuário"""
@@ -213,6 +232,7 @@ def main_page():
         - Suporte a Excel e CSV
         - Codificação UTF-8
         - **Valor da Bolsa**: Formatado como R$ 770,00
+        - **Data de Nascimento**: Formatada como 27/10/1983
         """)
     
     # Conteúdo principal baseado na seleção
@@ -233,6 +253,7 @@ def cpf_comparator():
     - Planilha 2: Receberá os dados complementares
     - A correspondência é feita pelo campo CPF
     - **Valor da Bolsa** será formatado como R$ 770,00
+    - **Data de Nascimento** será formatada como 27/10/1983
     """)
     
     with st.sidebar:
@@ -269,6 +290,7 @@ def sei_comparator():
     - Planilha 2: Participantes dos projetos
     - A correspondência é feita pelo campo Nº SEI Projeto
     - **Valor da Bolsa** será formatado como R$ 770,00
+    - **Data de Nascimento** será formatada como 27/10/1983
     """)
     
     with st.sidebar:
@@ -343,8 +365,13 @@ def process_cpf_comparison(f1, f2, filler_when_not_found):
             if valor_bolsa_value and valor_bolsa_value != filler_when_not_found:
                 valor_bolsa_value = format_currency(valor_bolsa_value)
             
+            # Formatar Data de Nascimento se existir
+            dob_value = row.get(dob_col_1, '') if dob_col_1 else ''
+            if dob_value and dob_value != filler_when_not_found:
+                dob_value = format_date(dob_value)
+            
             lookup[key] = {
-                'dob': row.get(dob_col_1, '') if dob_col_1 else '',
+                'dob': dob_value,
                 'uf': row.get(uf_col_1, '') if uf_col_1 else '',
                 'instituicao': row.get(instituicao_col_1, '') if instituicao_col_1 else '',
                 'cnpj': row.get(cnpj_col_1, '') if cnpj_col_1 else '',
@@ -409,7 +436,7 @@ def process_sei_comparison(f1, f2, filler_when_not_found):
     cols2 = list(df2.columns)
 
     # Encontrar coluna Nº SEI Projeto
-    sei_variants = ['nº sei projeto', 'n sei projeto', 'Nº SEI', 'numero sei projeto', 'num sei projeto', 'n sei', 'sei projeto']
+    sei_variants = ['nº sei projeto', 'n sei projeto', 'numero sei projeto', 'num sei projeto', 'n sei', 'sei projeto']
     
     sei_col_1 = find_column_by_variants(cols1, sei_variants)
     sei_col_2 = find_column_by_variants(cols2, sei_variants)
@@ -427,11 +454,13 @@ def process_sei_comparison(f1, f2, filler_when_not_found):
     instituicao_variants = ['instituicao de ensino', 'instituicao', 'instituição de ensino']
     cnpj_variants = ['cnpj', 'cnpj da instituicao de ensino', 'cnpj instituicao']
     valor_bolsa_variants = ['valor da bolsa', 'valor bolsa', 'bolsa', 'valor']
+    dob_variants = ['data de nascimento', 'data nascimento', 'nascimento']
 
     uf_col_1 = find_column_by_variants(cols1, uf_variants)
     instituicao_col_1 = find_column_by_variants(cols1, instituicao_variants)
     cnpj_col_1 = find_column_by_variants(cols1, cnpj_variants)
     valor_bolsa_col_1 = find_column_by_variants(cols1, valor_bolsa_variants)
+    dob_col_1 = find_column_by_variants(cols1, dob_variants)
 
     # Verificar colunas necessárias
     missing_cols = []
@@ -447,7 +476,6 @@ def process_sei_comparison(f1, f2, filler_when_not_found):
         return
 
     # Encontrar Data de Nascimento na Planilha 2
-    dob_variants = ['data de nascimento', 'data nascimento', 'nascimento']
     dob_col_2 = find_column_by_variants(cols2, dob_variants)
     
     if not dob_col_2:
@@ -468,20 +496,20 @@ def process_sei_comparison(f1, f2, filler_when_not_found):
             if valor_bolsa_value and valor_bolsa_value != filler_when_not_found:
                 valor_bolsa_value = format_currency(valor_bolsa_value)
             
+            # Formatar Data de Nascimento se existir
+            dob_value = row.get(dob_col_1, '') if dob_col_1 else ''
+            if dob_value and dob_value != filler_when_not_found:
+                dob_value = format_date(dob_value)
+            
             lookup[key] = {
                 'uf': row.get(uf_col_1, ''),
                 'instituicao': row.get(instituicao_col_1, ''),
                 'cnpj': row.get(cnpj_col_1, ''),
-                'valor_bolsa': valor_bolsa_value
+                'valor_bolsa': valor_bolsa_value,
+                'dob': dob_value
             }
 
     # Adicionar colunas na Planilha 2 após Data de Nascimento
-    for c in [uf_col_1, instituicao_col_1, cnpj_col_1, valor_bolsa_col_1]:
-        if c and c not in df2.columns:
-            df2[c] = ''
-
-    # Reorganizar colunas - inserir após Data de Nascimento
-    dob_idx = cols2.index(dob_col_2)
     additional_cols = []
     if uf_col_1:
         additional_cols.append(uf_col_1)
@@ -492,6 +520,12 @@ def process_sei_comparison(f1, f2, filler_when_not_found):
     if valor_bolsa_col_1:
         additional_cols.append(valor_bolsa_col_1)
 
+    for c in additional_cols:
+        if c not in df2.columns:
+            df2[c] = ''
+
+    # Reorganizar colunas - inserir após Data de Nascimento
+    dob_idx = cols2.index(dob_col_2)
     new_cols = cols2[:dob_idx + 1] + additional_cols + cols2[dob_idx + 1:]
     df2 = df2.reindex(columns=new_cols)
 
@@ -528,15 +562,24 @@ def show_results_and_download(df, comparator_type):
     
     st.subheader("📋 Pré-visualização dos Resultados")
     
-    # Aplicar formatação monetária para a coluna "Valor da Bolsa" na visualização
+    # Aplicar formatação monetária e de data na visualização
     display_df = df.copy()
     valor_bolsa_variants = ['valor da bolsa', 'valor bolsa', 'bolsa', 'valor']
+    dob_variants = ['data de nascimento', 'data nascimento', 'nascimento']
     
     for col in display_df.columns:
         col_normalized = normalize_col_name(col)
+        
+        # Formatar Valor da Bolsa
         for variant in valor_bolsa_variants:
             if col_normalized == normalize_col_name(variant):
                 display_df[col] = display_df[col].apply(lambda x: format_currency(x) if x and x != 'NÃO' else x)
+                break
+        
+        # Formatar Data de Nascimento
+        for variant in dob_variants:
+            if col_normalized == normalize_col_name(variant):
+                display_df[col] = display_df[col].apply(lambda x: format_date(x) if x and x != 'NÃO' else x)
                 break
     
     st.dataframe(display_df.head(100), use_container_width=True)
@@ -548,13 +591,21 @@ def show_results_and_download(df, comparator_type):
     with st.spinner("💾 Gerando arquivo..."):
         towrite = io.BytesIO()
         try:
-            # Aplicar formatação monetária também no arquivo de download
+            # Aplicar formatação monetária e de data também no arquivo de download
             download_df = df.copy()
             for col in download_df.columns:
                 col_normalized = normalize_col_name(col)
+                
+                # Formatar Valor da Bolsa
                 for variant in valor_bolsa_variants:
                     if col_normalized == normalize_col_name(variant):
                         download_df[col] = download_df[col].apply(lambda x: format_currency(x) if x and x != 'NÃO' else x)
+                        break
+                
+                # Formatar Data de Nascimento
+                for variant in dob_variants:
+                    if col_normalized == normalize_col_name(variant):
+                        download_df[col] = download_df[col].apply(lambda x: format_date(x) if x and x != 'NÃO' else x)
                         break
             
             with pd.ExcelWriter(towrite, engine='openpyxl') as writer:
